@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  walletAddress String    @unique
+  email         String?
+  role          Role      @default(CREATOR)
+  kycStatus     KycStatus @default(PENDING)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  creator         Creator?
+  lenderPositions LenderPosition[]
+
+  @@index([walletAddress])
+}
+
+model Creator {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  channelId       String   @unique
+  channelName     String
+  channelUrl      String?
+  thumbnailUrl    String?
+  subscriberCount Int
+  videoCount      Int      @default(0)
+  totalViews      BigInt   @default(0)
+
+  ytAccessToken   String?
+  ytRefreshToken  String?
+  ytTokenExpiry   DateTime?
+
+  creatorScore    Int      @default(0)
+  scoreBreakdown  Json?
+  maxLoanAmount   Decimal  @default(0) @db.Decimal(18, 6)
+  interestRate    Int      @default(0)
+
+  nftTokenId      Int?
+  nftMinted       Boolean  @default(false)
+
+  isVerified      Boolean  @default(false)
+  lastScoredAt    DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id])
+  revenueSnapshots RevenueSnapshot[]
+  loans            Loan[]
+
+  @@index([channelId])
+}
+
+model RevenueSnapshot {
+  id        String   @id @default(uuid())
+  creatorId String
+  month     DateTime
+  revenue   Decimal  @db.Decimal(18, 6)
+  views     BigInt
+  cpm       Decimal  @db.Decimal(10, 4)
+  createdAt DateTime @default(now())
+
+  creator Creator @relation(fields: [creatorId], references: [id])
+
+  @@unique([creatorId, month])
+  @@index([creatorId, month])
+}
+
+model Loan {
+  id              String     @id @default(uuid())
+  onChainLoanId   Int?
+  txHash          String?
+  creatorId       String
+  borrowerAddress String
+  nftTokenId      Int
+  principal       Decimal    @db.Decimal(18, 6)
+  interestRate    Int
+  termMonths      Int
+  monthlyPayment  Decimal    @db.Decimal(18, 6)
+  totalOwed       Decimal    @db.Decimal(18, 6)
+  totalRepaid     Decimal    @default(0) @db.Decimal(18, 6)
+  status          LoanStatus @default(PENDING)
+  poolId          Int        @default(0)
+  startDate       DateTime?
+  dueDate         DateTime?
+  lastPaymentAt   DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  creator    Creator     @relation(fields: [creatorId], references: [id])
+  repayments Repayment[]
+
+  @@index([borrowerAddress])
+  @@index([status])
+}
+
+model Repayment {
+  id        String   @id @default(uuid())
+  loanId    String
+  amount    Decimal  @db.Decimal(18, 6)
+  txHash    String?
+  source    String   @default("manual")
+  createdAt DateTime @default(now())
+
+  loan Loan @relation(fields: [loanId], references: [id])
+}
+
+model LenderPosition {
+  id          String   @id @default(uuid())
+  userId      String
+  poolId      Int
+  deposited   Decimal  @db.Decimal(18, 6)
+  yieldEarned Decimal  @default(0) @db.Decimal(18, 6)
+  depositTx   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, poolId])
+}
+
+enum Role {
+  CREATOR
+  LENDER
+  ADMIN
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum LoanStatus {
+  PENDING
+  ACTIVE
+  REPAID
+  DEFAULTED
+  LIQUIDATED
+}
