@@ -278,15 +278,42 @@ r.post("/creator/score", auth, async (req, res) => {
       },
     });
 
-    if (chain && creator.nftTokenId) {
+    // Auto-mint CreatorNFT if eligible and not yet minted
+    let nftTokenId = creator.nftTokenId;
+    let nftMinted = creator.nftMinted;
+
+    if (chain && !creator.nftMinted && scoreResult.totalScore >= 60) {
       try {
-        await chain.updateScore(creator.nftTokenId, scoreResult.totalScore, scoreResult.maxLoan / 6);
+        console.log(`[nft] Auto-minting for ${creator.channelName} to ${req.user!.wallet}`);
+        const mintResult = await chain.mintNFT(
+          req.user!.wallet,
+          creator.channelId,
+          creator.channelName,
+          creator.subscriberCount
+        );
+        nftTokenId = mintResult.tokenId;
+        nftMinted = true;
+        console.log(`[nft] Minted tokenId=${nftTokenId} tx=${mintResult.txHash}`);
+
+        await prisma.creator.update({
+          where: { id: creator.id },
+          data: { nftTokenId, nftMinted: true },
+        });
+      } catch (e: any) {
+        console.warn("[nft] Auto-mint failed:", e.message);
+      }
+    }
+
+    // Update on-chain oracle score
+    if (chain && nftTokenId) {
+      try {
+        await chain.updateScore(nftTokenId, scoreResult.totalScore, scoreResult.maxLoan / 6);
       } catch (e) {
         console.warn("[oracle] Failed to update on-chain:", e);
       }
     }
 
-    res.json({ score: breakdown });
+    res.json({ score: { ...breakdown, nftTokenId, nftMinted } });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
@@ -476,7 +503,13 @@ r.get("/explore/creators", async (req, res) => {
     const limit = parseInt(req.query.limit as string) || 20;
     const search = req.query.search as string;
 
-    const where: any = {};
+    // Only show creators who are eligible (score >= 60) OR have taken loans
+    const where: any = {
+      OR: [
+        { creatorScore: { gte: 60 } },
+        { loans: { some: {} } },
+      ],
+    };
     if (search) {
       where.channelName = { contains: search, mode: "insensitive" };
     }
@@ -487,21 +520,37 @@ r.get("/explore/creators", async (req, res) => {
         orderBy: { creatorScore: "desc" },
         skip: (page - 1) * limit,
         take: limit,
-        select: {
-          channelName: true, subscriberCount: true, creatorScore: true,
-          maxLoanAmount: true, channelId: true, thumbnailUrl: true, nftMinted: true,
+        include: {
+          loans: { select: { id: true, status: true, principal: true } },
+          revenueSnapshots: { orderBy: { month: "desc" }, take: 1, select: { revenue: true } },
         },
       }),
       prisma.creator.count({ where }),
     ]);
 
     res.json({
-      creators: creators.map((c: any) => ({
-        name: c.channelName, subs: c.subscriberCount, score: c.creatorScore,
-        maxLoan: Number(c.maxLoanAmount), channelId: c.channelId,
-        thumbnailUrl: c.thumbnailUrl, nftMinted: c.nftMinted,
-        revenue: 0, niche: "Creator",
-      })),
+      creators: creators.map((c: any) => {
+        const activeLoans = c.loans?.filter((l: any) => l.status === "ACTIVE" || l.status === "PENDING").length || 0;
+        const totalBorrowed = c.loans?.reduce((sum: number, l: any) => sum + Number(l.principal || 0), 0) || 0;
+        const latestRevenue = c.revenueSnapshots?.[0] ? Number(c.revenueSnapshots[0].revenue) : 0;
+        const breakdown = c.scoreBreakdown as any;
+
+        return {
+          name: c.channelName,
+          subs: c.subscriberCount,
+          score: c.creatorScore,
+          maxLoan: Number(c.maxLoanAmount),
+          channelId: c.channelId,
+          thumbnailUrl: c.thumbnailUrl,
+          nftMinted: c.nftMinted,
+          isVerified: c.isVerified,
+          revenue: latestRevenue || breakdown?.avgMonthlyRevenue || 0,
+          activeLoans,
+          totalBorrowed,
+          totalLoans: c.loans?.length || 0,
+          niche: "Creator",
+        };
+      }),
       total,
       page,
     });

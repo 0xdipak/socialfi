@@ -7,12 +7,17 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "../../services/api";
+import { useApproveUSDC, useCreateLoan, useUSDCBalance } from "../../hooks/useContracts";
+import { CONTRACTS } from "../../constants/contracts";
 
-type Step = "auth" | "youtube" | "scoring" | "ineligible" | "configure" | "confirm" | "done";
+type Step = "auth" | "youtube" | "scoring" | "ineligible" | "configure" | "approving" | "confirm" | "done";
 
 export default function BorrowPage() {
   const { address, isConnected } = useAccount();
   const { signMessageAsync } = useSignMessage();
+  const { approve: approveUSDC, isPending: approving } = useApproveUSDC();
+  const { createLoan: createLoanOnChain, isPending: creating, hash: txHash } = useCreateLoan();
+  const { balance: usdcBalance } = useUSDCBalance(address as `0x${string}`);
   const searchParams = useSearchParams();
 
   const [step, setStep] = useState<Step>("auth");
@@ -109,14 +114,29 @@ export default function BorrowPage() {
   };
 
   const handleConfirm = async () => {
-    setStep("confirm");
     setError("");
+    const tokenId = scoreData?.nftTokenId;
+    if (!tokenId) {
+      setError("No Creator NFT found. Please re-score your channel.");
+      return;
+    }
+
     try {
-      const res = await api.createLoan(scoreData?.nftTokenId || 1, loanAmt, term);
-      setLoanResult(res);
+      // Step 1: Approve USDC spending by the LendingPool (vault pulls from pool)
+      setStep("approving");
+      await approveUSDC(CONTRACTS.pool, loanAmt * 2); // approve extra for safety
+
+      // Step 2: Create loan on-chain
+      setStep("confirm");
+      const tx = await createLoanOnChain(tokenId, loanAmt, term);
+
+      // Step 3: Save to backend DB with tx hash
+      const backendRes = await api.createLoan(tokenId, loanAmt, term);
+      setLoanResult({ ...backendRes, txHash: tx });
       setStep("done");
     } catch (e: any) {
-      setError(e.message);
+      const msg = e?.shortMessage || e?.message || "Transaction failed";
+      setError(msg);
       setStep("configure");
     }
   };
@@ -136,7 +156,7 @@ export default function BorrowPage() {
 
   if (checking) {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-14">
+      <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-14">
         <div className="glass rounded-3xl p-14 text-center">
           <div className="relative w-16 h-16 mx-auto mb-5">
             <div className="absolute inset-0 rounded-full border-[3px] border-dot-pink border-t-transparent animate-spin" />
@@ -148,10 +168,10 @@ export default function BorrowPage() {
   }
 
   const stepLabels = ["Link YouTube", "Get Scored", "Choose Terms", "Confirm", "Receive"];
-  const activeSteps = step === "ineligible" ? 1 : { auth: -1, youtube: 0, scoring: 1, configure: 2, confirm: 3, done: 4 }[step] ?? 0;
+  const activeSteps = step === "ineligible" ? 1 : { auth: -1, youtube: 0, scoring: 1, configure: 2, approving: 3, confirm: 3, done: 4 }[step] ?? 0;
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-14">
+    <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-14">
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
         <h1 className="text-3xl font-display font-bold mb-2">Borrow Against Your Channel</h1>
         <p className="text-soft mb-12 font-light">Connect YouTube, get scored, receive your loan.</p>
@@ -381,13 +401,27 @@ export default function BorrowPage() {
           </motion.div>
         )}
 
+        {/* Approving USDC */}
+        {step === "approving" && (
+          <motion.div key="approving" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="glass rounded-3xl p-14 text-center">
+            <div className="relative w-20 h-20 mx-auto mb-7">
+              <div className="absolute inset-0 rounded-full border-[3px] border-warning/30" />
+              <div className="absolute inset-0 rounded-full border-[3px] border-warning border-t-transparent animate-spin" />
+            </div>
+            <h3 className="text-2xl font-display font-semibold mb-2">Approve USDC</h3>
+            <p className="text-soft font-light">Confirm the approval transaction in your wallet</p>
+          </motion.div>
+        )}
+
         {step === "confirm" && (
           <motion.div key="cfm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="glass rounded-3xl p-14 text-center">
             <div className="relative w-20 h-20 mx-auto mb-7">
               <div className="absolute inset-0 rounded-full border-[3px] border-dot-pink border-t-transparent animate-spin" />
             </div>
-            <h3 className="text-2xl font-display font-semibold mb-2">Creating Loan...</h3>
+            <h3 className="text-2xl font-display font-semibold mb-2">Creating Loan On-Chain...</h3>
+            <p className="text-soft font-light">Confirm the transaction in your wallet</p>
           </motion.div>
         )}
 
@@ -398,13 +432,15 @@ export default function BorrowPage() {
               className="w-24 h-24 rounded-full bg-success/10 border-2 border-success flex items-center justify-center mx-auto mb-7 text-4xl animate-glow-pulse">✓</motion.div>
             <h3 className="text-3xl font-display font-bold mb-3">Loan Created!</h3>
             <p className="text-soft mb-4 font-light">${loanAmt.toLocaleString()} USDC — {term} months at {apr}% APR</p>
-            {loanResult && (
-              <div className="glass rounded-xl px-6 py-3 inline-flex gap-3 items-center font-mono text-sm mb-9">
-                <span className="text-muted">ID:</span>
-                <span className="text-dot-pink">{loanResult.loanId?.slice(0, 16)}...</span>
-              </div>
+            {loanResult?.txHash && (
+              <a href={`https://blockscout-testnet.polkadot.io/tx/${loanResult.txHash}`} target="_blank" rel="noopener"
+                className="glass rounded-xl px-6 py-3 inline-flex gap-3 items-center font-mono text-sm mb-9 hover:border-dot-pink/30 transition-all">
+                <span className="text-muted">Tx:</span>
+                <span className="text-dot-pink">{String(loanResult.txHash).slice(0, 10)}...{String(loanResult.txHash).slice(-8)}</span>
+                <span className="text-[10px] text-muted">↗</span>
+              </a>
             )}
-            <div className="flex gap-3 justify-center">
+            <div className="flex gap-3 justify-center mt-4">
               <Link href="/dashboard" className="bg-gradient-to-r from-dot-pink to-dot-purple text-white px-6 py-3 rounded-xl text-sm font-semibold">
                 Go to Dashboard
               </Link>

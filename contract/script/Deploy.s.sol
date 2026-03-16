@@ -40,10 +40,10 @@ contract Deploy is Script {
         CreatorScoreOracle oracle = new CreatorScoreOracle(deployer);
         console.log("CreatorScoreOracle :", address(oracle));
 
-        // 3. Vault (use deployer as treasury for now)
-        // NOTE: Replace address(0) with your USDC/stablecoin address on Polkadot Hub TestNet
+        // 3. Vault
+        address usdc = 0x43d07c04925399E9766821d877D20950004F5C50; // MockUSDC on Polkadot Hub TestNet
         SocialStakeVault vault = new SocialStakeVault(
-            address(0), // USDC — update after deploying or finding testnet stablecoin
+            usdc,
             address(nft),
             address(oracle),
             deployer     // treasury
@@ -51,7 +51,7 @@ contract Deploy is Script {
         console.log("SocialStakeVault   :", address(vault));
 
         // 4. LendingPool
-        LendingPool pool = new LendingPool(address(0)); // same USDC address
+        LendingPool pool = new LendingPool(usdc);
         console.log("LendingPool        :", address(pool));
 
         // 5. Governance token

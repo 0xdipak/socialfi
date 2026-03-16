@@ -43,6 +43,8 @@ export const api = {
     }),
   createLoan: (tokenId: number, principal: number, termMonths: number) =>
     req<any>("/loans/create", { method: "POST", body: JSON.stringify({ tokenId, principal, termMonths }) }),
+  repayLoan: (loanId: string, amount: number, txHash?: string) =>
+    req<any>(`/loans/${loanId}/repay`, { method: "POST", body: JSON.stringify({ amount, txHash }) }),
   getLoans:   () => req<{ loans: any[] }>("/loans"),
   getPools:   () => req<{ pools: any[] }>("/pools"),
   stats:      () => req<any>("/stats"),
