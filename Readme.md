@@ -18,19 +18,11 @@ Here we will demonstrate youtube channel.
 - [Tech Stack](#tech-stack)
 - [Smart Contracts](#smart-contracts)
 - [Credit Scoring Engine](#credit-scoring-engine)
-- [Project Structure](#project-structure)
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Environment Variables](#environment-variables)
 - [Running Locally](#running-locally)
 - [Deploying Contracts](#deploying-contracts)
-- [Testing](#testing)
-- [API Reference](#api-reference)
-- [User Flows](#user-flows)
-- [Background Jobs](#background-jobs)
-- [Database Schema](#database-schema)
-- [Production Deployment](#production-deployment)
-- [Security Considerations](#security-considerations)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -52,8 +44,7 @@ Here we will demonstrate youtube channel.
 ### For Lenders
 
 1. **Connect Wallet** → Choose a pool (Stable 7.2% / Growth 11.8% / Alpha 16.5% APY)
-2. **Approve USDC** → `pool.deposit()` on-chain
-3. **Earn Yield** — Interest from creator loan repayments distributed to pool depositors
+2. **Earn Yield** — Interest from creator loan repayments distributed to pool depositors
 
 ### Score Tiers
 
@@ -118,15 +109,6 @@ All contracts deployed on **Polkadot Hub TestNet** (`https://eth-rpc-testnet.pol
 | **LoanMath** | Shared math library for interest calculations |
 | **MockUSDC** | Test stablecoin — anyone can mint, 6 decimals |
 
-### Contract Features
-
-- All `transfer`/`transferFrom` calls wrapped in `require()` for safety
-- Owner-only minting on CreatorNFT (backend mints via deployer key)
-- Oracle updates gated to owner
-- Vault supports: `createLoan`, `repay`, `defaultLoan`, `liquidate`, `protocolStats`
-- LendingPool supports: `deposit`, `withdraw`, `claimYield`
-
----
 
 ## Credit Scoring Engine
 
@@ -141,67 +123,6 @@ The AI credit scoring engine analyzes 5 factors from YouTube Analytics data:
 | Data Longevity | 15% | Months of monetization history available |
 
 **Output:** Creator Score 0-100, tier classification, max loan amount, and interest rate.
-
-**Scoring logic:** `backend/src/services/credit.service.ts`
-
----
-
-## Project Structure
-
-```
-socialfi/
-├── contracts/                 # Foundry smart contracts
-│   ├── src/
-│   │   ├── CreatorNFT.sol
-│   │   ├── CreatorScoreOracle.sol
-│   │   ├── SocialStakeVault.sol
-│   │   ├── LendingPool.sol
-│   │   ├── SSTKToken.sol
-│   │   ├── MockUSDC.sol
-│   │   ├── libraries/LoanMath.sol
-│   │   └── interfaces/IERC20.sol
-│   ├── script/
-│   │   ├── Deploy.s.sol
-│   │   └── DeployMockUSDC.s.sol
-│   ├── test/SocialStake.t.sol
-│   └── foundry.toml
-│
-├── backend/                   # Express + TypeScript API
-│   ├── src/
-│   │   ├── index.ts           # Server entry point
-│   │   ├── config/index.ts    # Environment config
-│   │   ├── middleware/auth.ts  # JWT auth + signature verification
-│   │   ├── routes/api.ts      # All API routes (15+ endpoints)
-│   │   ├── services/
-│   │   │   ├── youtube.service.ts    # YouTube OAuth + Analytics
-│   │   │   ├── credit.service.ts     # 5-factor credit scoring
-│   │   │   └── blockchain.service.ts # ethers.js contract interactions
-│   │   └── jobs/
-│   │       └── revenuePoller.ts      # BullMQ/setInterval cron jobs
-│   ├── prisma/schema.prisma   # Database schema (6 models)
-│   └── package.json
-│
-├── frontend/                  # Next.js 14 App
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── page.tsx           # Home — 3D cards, orbiting hero
-│   │   │   ├── borrow/page.tsx    # Borrow flow — auth → YouTube → score → loan
-│   │   │   ├── dashboard/page.tsx # Dashboard — channel info, loans, repay
-│   │   │   ├── lend/page.tsx      # Lend — pool cards, deposit modal
-│   │   │   ├── explore/page.tsx   # Explore — eligible creators
-│   │   │   └── layout.tsx         # Root layout
-│   │   ├── components/ui/Navbar.tsx  # Responsive nav with mobile drawer
-│   │   ├── hooks/useContracts.ts     # wagmi hooks for on-chain txs
-│   │   ├── constants/contracts.ts    # ABIs + addresses
-│   │   ├── providers/Web3Provider.tsx # RainbowKit + wagmi config
-│   │   ├── services/api.ts           # Backend API client
-│   │   ├── styles/globals.css        # Glass morphism, noise grain
-│   │   └── types/index.ts
-│   ├── tailwind.config.js
-│   └── package.json
-│
-└── README.md
-```
 
 ---
 
@@ -476,44 +397,6 @@ npm run build  # Check for TypeScript errors
 
 ---
 
-## API Reference
-
-### Authentication
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| POST | `/api/auth/wallet` | — | Authenticate via wallet signature, returns JWT |
-| GET | `/api/auth/youtube` | JWT | Get YouTube OAuth URL |
-| GET | `/api/auth/youtube/callback` | — | OAuth callback, creates Creator in DB |
-
-### Creator
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/creator/status` | JWT | Check if YouTube is connected |
-| GET | `/api/creator/profile` | JWT | Full profile with revenue history |
-| POST | `/api/creator/score` | JWT | Calculate credit score + auto-mint NFT |
-| POST | `/api/creator/mint-nft` | JWT | Manually mint CreatorNFT |
-| POST | `/api/creator/disconnect` | JWT | Disconnect YouTube (blocked if active loans) |
-
-### Loans
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| POST | `/api/loans/create` | JWT | Create a new loan |
-| GET | `/api/loans` | JWT | Get user's loans |
-| POST | `/api/loans/:id/repay` | JWT | Record a repayment |
-
-### Public
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/stats` | — | Protocol-wide statistics |
-| GET | `/api/pools` | — | Lending pool info |
-| GET | `/api/explore/creators` | — | Browse eligible creators |
-
----
-
 ## User Flows
 
 ### Borrower Flow
@@ -543,101 +426,6 @@ Loan saved to DB → Dashboard shows loan
        ↓
 Monthly: Approve USDC → vault.repay() on-chain
 ```
-
-### Lender Flow
-
-```
-Connect Wallet → Choose Pool (Stable/Growth/Alpha)
-       ↓
-Enter deposit amount → Approve USDC → pool.deposit()
-       ↓
-Earn yield from creator loan interest
-       ↓
-Withdraw anytime: pool.withdraw()
-```
-
----
-
-## Background Jobs
-
-The revenue poller runs two recurring jobs:
-
-| Job | Schedule | What It Does |
-|-----|----------|-------------|
-| **daily-poll** | Every 24h (3am UTC with Redis) | Refreshes YouTube data for all creators, recalculates scores, saves revenue snapshots, updates on-chain oracle |
-| **payment-check** | Every 1h | Flags loans overdue by 30+ days, auto-defaults loans overdue by 90+ days |
-
-Jobs use **BullMQ** if `REDIS_URL` is set, otherwise fall back to `setInterval`.
-
----
-
-## Database Schema
-
-```
-User ──── Creator ──── RevenueSnapshot
-  │           │
-  │           └──── Loan ──── Repayment
-  │
-  └──── LenderPosition
-```
-
-| Model | Key Fields |
-|-------|-----------|
-| **User** | walletAddress, role, kycStatus |
-| **Creator** | channelId, channelName, subscriberCount, creatorScore, scoreBreakdown, ytAccessToken, nftTokenId, maxLoanAmount |
-| **RevenueSnapshot** | creatorId, month, revenue, views, cpm |
-| **Loan** | borrowerAddress, principal, interestRate, termMonths, totalOwed, totalRepaid, status |
-| **Repayment** | loanId, amount, txHash |
-| **LenderPosition** | userId, poolId, deposited, yieldEarned |
-
----
-
-## Production Deployment
-
-### Frontend → Vercel
-
-```bash
-cd frontend
-vercel --prod
-```
-
-Set environment variables in Vercel dashboard.
-
-### Backend → Railway
-
-1. Push to GitHub
-2. Connect Railway to your repo
-3. Set environment variables
-4. Railway auto-deploys on push
-
-### Database → Railway PostgreSQL or Neon
-
-Railway provides managed PostgreSQL. Update `DATABASE_URL` accordingly.
-
-### Checklist
-
-- [ ] All contract addresses updated in env vars
-- [ ] Google OAuth redirect URI updated to production URL
-- [ ] CORS origins updated in backend
-- [ ] JWT secret set to a strong random value
-- [ ] DEPLOYER_PRIVATE_KEY secured (never commit to git)
-- [ ] Frontend `NEXT_PUBLIC_API_URL` points to production backend
-- [ ] Rate limiting configured
-- [ ] HTTPS enabled
-
----
-
-## Security Considerations
-
-- **Private keys** — Deployer key is used server-side for NFT minting and oracle updates. Never expose in frontend.
-- **YouTube tokens** — OAuth access/refresh tokens encrypted in DB. Read-only scope only.
-- **JWT** — Short-lived tokens for API auth. Wallet signature verified on each login.
-- **Smart contracts** — All transfers checked with `require()`. Owner-gated admin functions.
-- **Disconnect guard** — Users cannot disconnect YouTube while they have active loans.
-- **Auto-default** — Loans overdue by 90+ days are automatically defaulted by the payment checker.
-- **Input validation** — Loan amounts, terms, and addresses validated on both frontend and backend.
-- **CORS** — Restricted to frontend origin only.
-- **Rate limiting** — 200 requests per 15 minutes per IP.
 
 ---
 
