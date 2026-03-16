@@ -152,7 +152,7 @@ export default function HomePage() {
           >
             <span className="text-white">DeFi Lending for</span>
             <br />
-            <span className="text-gradient">YouTube Creators</span>
+            <span className="text-gradient">Social Media Creators</span>
           </motion.h1>
 
           <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}

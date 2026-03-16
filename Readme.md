@@ -1,11 +1,13 @@
-# SocialFi — DeFi Lending Protocol for YouTube Creators
+# SocialFi — DeFi Lending Protocol for Social Media Creators
 
-> Borrow stablecoins against your monetized YouTube channel. Repay from ad revenue. Built on Polkadot Hub.
+> Borrow stablecoins against your monetized Social media channels. Repay from ad revenue. Built on Polkadot Hub.
 
 **Developer:** [@0xdipak](https://github.com/0xdipak)  
 **Repository:** [github.com/0xdipak/socialfi](https://github.com/0xdipak/socialfi)
 
-SocialFi is a decentralized lending protocol where YouTube creators stake their ad revenue as collateral to borrow USDC. Lenders earn yield from creator loan interest across risk-tiered pools. The protocol uses AI credit scoring, Creator NFTs, and on-chain oracle updates — all deployed on Polkadot Hub TestNet.
+SocialFi is a decentralized lending protocol where Social media creators stake their ad revenue as collateral to borrow USDC. Lenders earn yield from creator loan interest across risk-tiered pools. The protocol uses AI credit scoring, Creator NFTs, and on-chain oracle updates — all deployed on Polkadot Hub TestNet.
+
+Here we will demonstrate youtube channel.
 
 ---
 
