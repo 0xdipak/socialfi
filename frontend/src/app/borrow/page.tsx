@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useAccount } from "wagmi";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { motion, AnimatePresence } from "framer-motion";
@@ -13,7 +13,7 @@ import { useAuth } from "../../providers/AuthProvider";
 
 type Step = "youtube" | "scoring" | "ineligible" | "has-loan" | "configure" | "approving" | "confirm" | "done";
 
-export default function BorrowPage() {
+function BorrowContent() {
   const { address, isConnected } = useAccount();
   const { authed, signing } = useAuth();
   const { approve: approveUSDC, isPending: approving } = useApproveUSDC();
@@ -473,5 +473,17 @@ export default function BorrowPage() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function BorrowPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-[80vh] flex items-center justify-center">
+        <div className="relative w-12 h-12"><div className="absolute inset-0 rounded-full border-[3px] border-dot-pink border-t-transparent animate-spin" /></div>
+      </div>
+    }>
+      <BorrowContent />
+    </Suspense>
   );
 }
