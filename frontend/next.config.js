@@ -4,6 +4,10 @@ module.exports = {
   webpack: (c) => {
     c.resolve.fallback = { fs: false, net: false, tls: false };
     c.externals.push("pino-pretty", "encoding");
+    c.resolve.alias = {
+      ...c.resolve.alias,
+      "@react-native-async-storage/async-storage": false,
+    };
     return c;
   },
 };
