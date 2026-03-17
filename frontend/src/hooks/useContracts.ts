@@ -1,4 +1,4 @@
-import { useWriteContract, useWaitForTransactionReceipt, useReadContract } from "wagmi";
+import { useWriteContract, useReadContract } from "wagmi";
 import { parseUnits, formatUnits } from "viem";
 import { CONTRACTS, VAULT_ABI, POOL_ABI, USDC_ABI, NFT_ABI } from "../constants/contracts";
 
@@ -27,7 +27,6 @@ export function useUSDCAllowance(owner?: `0x${string}`, spender?: `0x${string}`)
 // ─── Approve USDC ───────────────────────────────
 export function useApproveUSDC() {
   const { writeContractAsync, data: hash, isPending } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash });
 
   const approve = async (spender: `0x${string}`, amountUsd: number) => {
     return writeContractAsync({
@@ -35,16 +34,16 @@ export function useApproveUSDC() {
       abi: USDC_ABI,
       functionName: "approve",
       args: [spender, parseUnits(amountUsd.toString(), 6)],
+      gas: BigInt(500000),
     });
   };
 
-  return { approve, hash, isPending, confirming, isSuccess };
+  return { approve, hash, isPending };
 }
 
 // ─── Create Loan On-Chain ───────────────────────
 export function useCreateLoan() {
   const { writeContractAsync, data: hash, isPending } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash });
 
   const createLoan = async (tokenId: number, principalUsd: number, termMonths: number) => {
     return writeContractAsync({
@@ -52,16 +51,16 @@ export function useCreateLoan() {
       abi: VAULT_ABI,
       functionName: "createLoan",
       args: [BigInt(tokenId), parseUnits(principalUsd.toString(), 6), BigInt(termMonths)],
+      gas: BigInt(500000),
     });
   };
 
-  return { createLoan, hash, isPending, confirming, isSuccess };
+  return { createLoan, hash, isPending };
 }
 
 // ─── Repay Loan On-Chain ────────────────────────
 export function useRepayLoan() {
   const { writeContractAsync, data: hash, isPending } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash });
 
   const repay = async (loanId: number, amountUsd: number) => {
     return writeContractAsync({
@@ -69,16 +68,16 @@ export function useRepayLoan() {
       abi: VAULT_ABI,
       functionName: "repay",
       args: [BigInt(loanId), parseUnits(amountUsd.toString(), 6)],
+      gas: BigInt(500000),
     });
   };
 
-  return { repay, hash, isPending, confirming, isSuccess };
+  return { repay, hash, isPending };
 }
 
 // ─── Deposit to Lending Pool ────────────────────
 export function useDepositPool() {
   const { writeContractAsync, data: hash, isPending } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash });
 
   const deposit = async (poolId: number, amountUsd: number) => {
     return writeContractAsync({
@@ -86,16 +85,16 @@ export function useDepositPool() {
       abi: POOL_ABI,
       functionName: "deposit",
       args: [BigInt(poolId), parseUnits(amountUsd.toString(), 6)],
+      gas: BigInt(500000),
     });
   };
 
-  return { deposit, hash, isPending, confirming, isSuccess };
+  return { deposit, hash, isPending };
 }
 
 // ─── Withdraw from Lending Pool ─────────────────
 export function useWithdrawPool() {
   const { writeContractAsync, data: hash, isPending } = useWriteContract();
-  const { isLoading: confirming, isSuccess } = useWaitForTransactionReceipt({ hash });
 
   const withdraw = async (poolId: number, amountUsd: number) => {
     return writeContractAsync({
@@ -103,8 +102,9 @@ export function useWithdrawPool() {
       abi: POOL_ABI,
       functionName: "withdraw",
       args: [BigInt(poolId), parseUnits(amountUsd.toString(), 6)],
+      gas: BigInt(500000),
     });
   };
 
-  return { withdraw, hash, isPending, confirming, isSuccess };
+  return { withdraw, hash, isPending };
 }

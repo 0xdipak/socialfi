@@ -66,8 +66,8 @@ function Counter({ end, prefix = "", suffix = "" }: { end: number; prefix?: stri
 
 const FEATURES = [
   {
-    icon: "🎬", title: "YouTube Revenue Staking",
-    desc: "Connect your monetized YouTube channel and use your ad revenue as collateral. No selling content, no giving up equity.",
+    icon: "🎬", title: "Social media Revenue Staking",
+    desc: "Connect your monetized Social media channel and use your ad revenue as collateral. No selling content, no giving up equity.",
     color: "#FF3B5C", tag: "CORE",
   },
   {
@@ -98,7 +98,7 @@ const FEATURES = [
 ];
 
 const STEPS = [
-  { n: "01", icon: "🔗", title: "Connect & Verify", desc: "Link wallet + YouTube via OAuth. We verify YPP membership and pull 12 months of revenue analytics." },
+  { n: "01", icon: "🔗", title: "Connect & Verify", desc: "Link wallet + Social media via OAuth. We verify YPP membership and pull 12 months of revenue analytics." },
   { n: "02", icon: "📊", title: "AI Scores You", desc: "Our credit engine analyzes 5 factors and computes your Creator Score. Score 60+ to qualify." },
   { n: "03", icon: "💸", title: "Get Your Loan", desc: "Configure amount, pick 3-12 month term. USDC sent to your wallet. Repay monthly from ad revenue." },
 ];
@@ -138,6 +138,7 @@ export default function HomePage() {
               style={{ animationDelay: p.delay, animationDuration: p.dur }} />
           ))}
         </div>
+
         <div className="relative max-w-7xl mx-auto px-6 text-center z-10">
           <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6 }}
             className="inline-flex items-center gap-2 bg-dot-pink/10 border border-dot-pink/20 px-5 py-2 rounded-full text-sm text-dot-pink font-medium mb-8"
@@ -152,7 +153,7 @@ export default function HomePage() {
           >
             <span className="text-white">DeFi Lending for</span>
             <br />
-            <span className="text-gradient">Social Media Creators</span>
+            <span className="text-gradient">Social media Creators</span>
           </motion.h1>
 
           <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
@@ -188,8 +189,8 @@ export default function HomePage() {
                 </div>
               ))
             : [
-                { label: "Total Value Locked", value: stats?.tvl > 0 ? `$${(stats.tvl / 1e6).toFixed(2)}M` : "$0" },
-                { label: "Total Loans", value: String(stats?.totalLoans ?? 0) },
+                { label: "Pool TVL", value: stats?.totalDeposits > 0 ? (stats.totalDeposits >= 1e6 ? `$${(stats.totalDeposits / 1e6).toFixed(2)}M` : `$${(stats.totalDeposits / 1e3).toFixed(1)}K`) : "$0" },
+                { label: "Available for Loans", value: stats?.availableForLoans > 0 ? (stats.availableForLoans >= 1e6 ? `$${(stats.availableForLoans / 1e6).toFixed(2)}M` : `$${(stats.availableForLoans / 1e3).toFixed(1)}K`) : "$0" },
                 { label: "Active Loans", value: String(stats?.activeLoans ?? 0) },
                 { label: "Avg APR", value: `${stats?.avgAPR ?? 10.2}%` },
                 { label: "Creators", value: String(stats?.totalCreators ?? 0) },

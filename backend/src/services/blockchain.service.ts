@@ -35,6 +35,13 @@ const POOL_ABI = [
   "function pendingYield(address, uint256) view returns (uint256)",
 ];
 
+const USDC_ABI = [
+  "function transfer(address to, uint256 amount) returns (bool)",
+  "function balanceOf(address account) view returns (uint256)",
+  "function mint(address to, uint256 amount)",
+  "function approve(address spender, uint256 amount) returns (bool)",
+];
+
 export class BlockchainService {
   private provider: ethers.JsonRpcProvider;
   private signer: ethers.Wallet;
@@ -42,6 +49,7 @@ export class BlockchainService {
   private oracle: ethers.Contract;
   private vault: ethers.Contract;
   private pool: ethers.Contract;
+  private usdc: ethers.Contract;
 
   constructor() {
     this.provider = new ethers.JsonRpcProvider(config.chain.rpc);
@@ -51,6 +59,7 @@ export class BlockchainService {
     this.oracle   = new ethers.Contract(c.oracle, ORACLE_ABI, this.signer);
     this.vault    = new ethers.Contract(c.vault, VAULT_ABI, this.signer);
     this.pool     = new ethers.Contract(c.lendingPool, POOL_ABI, this.signer);
+    this.usdc     = new ethers.Contract(c.usdc, USDC_ABI, this.signer);
   }
 
   // ── NFT ─────────────────────────────────
@@ -111,5 +120,46 @@ export class BlockchainService {
 
   async poolTVL(): Promise<number> {
     return +ethers.formatUnits(await this.pool.totalTVL(), 6);
+  }
+
+  // ── USDC / Vault Funding ──────────────
+
+  async vaultBalance(): Promise<number> {
+    const bal = await this.usdc.balanceOf(config.chain.contracts.vault);
+    return +ethers.formatUnits(bal, 6);
+  }
+
+  async poolBalance(): Promise<number> {
+    const bal = await this.usdc.balanceOf(config.chain.contracts.lendingPool);
+    return +ethers.formatUnits(bal, 6);
+  }
+
+  async deployerBalance(): Promise<number> {
+    const bal = await this.usdc.balanceOf(this.signer.address);
+    return +ethers.formatUnits(bal, 6);
+  }
+
+  /** Mint USDC to vault (deployer only — MockUSDC has public mint) */
+  async fundVaultMint(amountUsd: number): Promise<string> {
+    const amount = ethers.parseUnits(amountUsd.toFixed(6), 6);
+    const tx = await this.usdc.mint(config.chain.contracts.vault, amount);
+    const rc = await tx.wait();
+    return rc.hash;
+  }
+
+  /** Transfer USDC from deployer to vault */
+  async fundVaultTransfer(amountUsd: number): Promise<string> {
+    const amount = ethers.parseUnits(amountUsd.toFixed(6), 6);
+    const tx = await this.usdc.transfer(config.chain.contracts.vault, amount);
+    const rc = await tx.wait();
+    return rc.hash;
+  }
+
+  /** Mint USDC to any address (for testing) */
+  async mintUSDC(to: string, amountUsd: number): Promise<string> {
+    const amount = ethers.parseUnits(amountUsd.toFixed(6), 6);
+    const tx = await this.usdc.mint(to, amount);
+    const rc = await tx.wait();
+    return rc.hash;
   }
 }

@@ -6,6 +6,7 @@ import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { api } from "../../services/api";
+import { useAuth } from "../../providers/AuthProvider";
 import { useApproveUSDC, useRepayLoan, useUSDCBalance } from "../../hooks/useContracts";
 import { CONTRACTS } from "../../constants/contracts";
 
@@ -18,6 +19,7 @@ function formatNumber(n: number): string {
 
 export default function DashboardPage() {
   const { address, isConnected } = useAccount();
+  const { authed, signing } = useAuth();
   const [profile, setProfile] = useState<any>(null);
   const [ytStatus, setYtStatus] = useState<any>(null);
   const [stats, setStats] = useState<any>(null);
@@ -38,12 +40,10 @@ export default function DashboardPage() {
   const { repay: repayOnChain } = useRepayLoan();
   const { balance: usdcBalance } = useUSDCBalance(address as `0x${string}`);
 
-  const hasToken = typeof window !== "undefined" && !!localStorage.getItem("ss_token");
-
   useEffect(() => {
-    if (!isConnected || !hasToken) { setLoading(false); return; }
+    if (!isConnected || !authed) { setLoading(false); return; }
     loadData();
-  }, [isConnected, hasToken]);
+  }, [isConnected, authed]);
 
   const loadData = () => {
     Promise.all([
@@ -76,6 +76,8 @@ export default function DashboardPage() {
     const amt = parseFloat(repayAmount);
     if (!amt || amt <= 0) { setRepayError("Enter a valid amount"); return; }
     if (amt > usdcBalance) { setRepayError(`Insufficient USDC (balance: $${usdcBalance.toLocaleString()})`); return; }
+    const remaining = repayLoan.totalOwed - repayLoan.totalRepaid;
+    if (amt > remaining) { setRepayError(`Max repayment: $${remaining.toLocaleString()}`); return; }
 
     setRepayError("");
     try {
@@ -89,12 +91,25 @@ export default function DashboardPage() {
       const tx = await repayOnChain(onChainLoanId, amt);
       setRepayTxHash(tx as string);
 
-      // Step 3: Update backend DB
-      await api.repayLoan(repayLoan.id, amt, tx as string).catch(() => {});
+      // Step 3: Update backend DB with retry
+      let saved = false;
+      for (let retry = 0; retry < 3; retry++) {
+        try {
+          await api.repayLoan(repayLoan.id, amt, tx as string);
+          saved = true;
+          break;
+        } catch (e: any) {
+          console.warn(`[repay] Backend save attempt ${retry + 1} failed:`, e.message);
+          if (retry < 2) await new Promise((r) => setTimeout(r, 1000));
+        }
+      }
+
+      if (!saved) {
+        setRepayError("On-chain repayment succeeded but backend sync failed. Refresh page.");
+      }
 
       setRepayStep("done");
-      // Reload data
-      setTimeout(loadData, 2000);
+      setTimeout(loadData, 1000);
     } catch (e: any) {
       setRepayError(e?.shortMessage || e?.message || "Transaction failed");
       setRepayStep("input");
@@ -109,13 +124,25 @@ export default function DashboardPage() {
     );
   }
 
-  if (!hasToken) {
+  if (signing) {
+    return (
+      <div className="min-h-[80vh] flex items-center justify-center">
+        <div className="text-center">
+          <div className="relative w-12 h-12 mx-auto mb-5"><div className="absolute inset-0 rounded-full border-[3px] border-dot-pink border-t-transparent animate-spin" /></div>
+          <h2 className="text-xl font-display font-bold mb-2">Signing In...</h2>
+          <p className="text-soft text-sm font-light">Please sign the message in your wallet</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authed) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center">
         <div className="text-center">
           <h2 className="text-2xl font-display font-bold mb-4">Sign In Required</h2>
-          <p className="text-soft mb-6 font-light">Go to the Borrow page to sign in first.</p>
-          <Link href="/borrow" className="bg-gradient-to-r from-dot-pink to-dot-purple text-white px-6 py-3 rounded-xl text-sm font-semibold">Go to Borrow</Link>
+          <p className="text-soft mb-6 font-light">Connect your wallet to access the dashboard.</p>
+          <ConnectButton />
         </div>
       </div>
     );
@@ -217,7 +244,8 @@ export default function DashboardPage() {
                   <div><div className="text-[10px] text-muted font-mono mb-1">INTEREST RATE</div><div className="text-lg font-display font-bold">{profile.interestRate > 0 ? `${profile.interestRate / 100}%` : "N/A"}</div></div>
                   <div><div className="text-[10px] text-muted font-mono mb-1">LAST SCORED</div><div className="text-sm font-semibold text-soft">{profile.lastScoredAt ? new Date(profile.lastScoredAt).toLocaleDateString() : "Never"}</div></div>
                 </div>
-                {profile.maxLoanAmount > 0 && <Link href="/borrow" className="bg-gradient-to-r from-dot-pink to-dot-purple text-white px-5 py-2.5 rounded-xl text-sm font-semibold">Borrow Now</Link>}
+                {profile.maxLoanAmount > 0 && !hasActiveLoans && <Link href="/borrow" className="bg-gradient-to-r from-dot-pink to-dot-purple text-white px-5 py-2.5 rounded-xl text-sm font-semibold">Borrow Now</Link>}
+                {hasActiveLoans && <span className="text-[11px] text-warning font-mono px-3 py-2 rounded-lg bg-warning/10 border border-warning/20">Active loan — repay first</span>}
               </div>
             )}
             {hasActiveLoans && <p className="text-[11px] text-muted mt-3 font-mono">⚠️ Disconnect unavailable — repay all active loans first.</p>}

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { useAccount, useSignMessage } from "wagmi";
+import { useState, useEffect } from "react";
+import { useAccount } from "wagmi";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSearchParams } from "next/navigation";
@@ -9,19 +9,19 @@ import Link from "next/link";
 import { api } from "../../services/api";
 import { useApproveUSDC, useCreateLoan, useUSDCBalance } from "../../hooks/useContracts";
 import { CONTRACTS } from "../../constants/contracts";
+import { useAuth } from "../../providers/AuthProvider";
 
-type Step = "auth" | "youtube" | "scoring" | "ineligible" | "configure" | "approving" | "confirm" | "done";
+type Step = "youtube" | "scoring" | "ineligible" | "has-loan" | "configure" | "approving" | "confirm" | "done";
 
 export default function BorrowPage() {
   const { address, isConnected } = useAccount();
-  const { signMessageAsync } = useSignMessage();
+  const { authed, signing } = useAuth();
   const { approve: approveUSDC, isPending: approving } = useApproveUSDC();
   const { createLoan: createLoanOnChain, isPending: creating, hash: txHash } = useCreateLoan();
   const { balance: usdcBalance } = useUSDCBalance(address as `0x${string}`);
   const searchParams = useSearchParams();
 
-  const [step, setStep] = useState<Step>("auth");
-  const [authed, setAuthed] = useState(false);
+  const [step, setStep] = useState<Step>("youtube");
   const [scoreData, setScoreData] = useState<any>(null);
   const [loanAmt, setLoanAmt] = useState(5000);
   const [term, setTerm] = useState(6);
@@ -46,62 +46,40 @@ export default function BorrowPage() {
   };
 
   useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("ss_token") : null;
-    if (!token) return;
-    setAuthed(true);
+    if (!authed) return;
     setChecking(true);
 
     const ytStatus = searchParams.get("youtube");
-    if (ytStatus === "connected") {
-      setStep("scoring");
-      api.calcScore()
-        .then((res) => processScore(res.score))
-        .catch((e: any) => { setError(e.message); setStep("youtube"); })
-        .finally(() => setChecking(false));
-    } else if (ytStatus === "error") {
-      setError(searchParams.get("msg") ? decodeURIComponent(searchParams.get("msg")!) : "YouTube connection failed.");
-      setStep("youtube");
-      setChecking(false);
-    } else {
-      api.creatorStatus()
-        .then((status) => {
-          if (status.connected) {
-            setStep("scoring");
-            api.calcScore()
-              .then((res) => processScore(res.score))
-              .catch((e: any) => { setError(e.message); setStep("youtube"); });
-          } else {
-            setStep("youtube");
-          }
-        })
-        .catch(() => setStep("youtube"))
-        .finally(() => setChecking(false));
-    }
-  }, [searchParams]);
 
-  const handleAuth = useCallback(async () => {
-    if (!address) return;
-    setError("");
-    try {
-      const message = `Sign in to SocialFi\n\nWallet: ${address}\nTimestamp: ${Date.now()}`;
-      const signature = await signMessageAsync({ message });
-      await api.authWallet(address, message, signature);
-      setAuthed(true);
-      setChecking(true);
-      const status = await api.creatorStatus();
-      if (status.connected) {
-        setStep("scoring");
-        const res = await api.calcScore();
-        processScore(res.score);
-      } else {
+    api.creatorStatus()
+      .then((status: any) => {
+        if (status.hasActiveLoan) {
+          setStep("has-loan");
+          return;
+        }
+        if (ytStatus === "connected" && status.connected) {
+          setStep("scoring");
+          api.calcScore()
+            .then((res) => processScore(res.score))
+            .catch((e: any) => { setError(e.message); setStep("youtube"); });
+        } else if (ytStatus === "error") {
+          setError(searchParams.get("msg") ? decodeURIComponent(searchParams.get("msg")!) : "YouTube connection failed.");
+          setStep("youtube");
+        } else if (status.connected) {
+          setStep("scoring");
+          api.calcScore()
+            .then((res) => processScore(res.score))
+            .catch((e: any) => { setError(e.message); setStep("youtube"); });
+        } else {
+          setStep("youtube");
+        }
+      })
+      .catch(() => {
+        if (ytStatus === "error") setError("YouTube connection failed.");
         setStep("youtube");
-      }
-      setChecking(false);
-    } catch (e: any) {
-      setError(e.message || "Failed to authenticate");
-      setChecking(false);
-    }
-  }, [address, signMessageAsync]);
+      })
+      .finally(() => setChecking(false));
+  }, [authed, searchParams]);
 
   const handleYouTube = async () => {
     setError("");
@@ -122,16 +100,16 @@ export default function BorrowPage() {
     }
 
     try {
-      // Step 1: Approve USDC spending by the LendingPool (vault pulls from pool)
+      // Step 1: Approve USDC spending by the Vault
       setStep("approving");
-      await approveUSDC(CONTRACTS.pool, loanAmt * 2); // approve extra for safety
+      await approveUSDC(CONTRACTS.vault, loanAmt * 2);
 
       // Step 2: Create loan on-chain
       setStep("confirm");
       const tx = await createLoanOnChain(tokenId, loanAmt, term);
 
       // Step 3: Save to backend DB with tx hash
-      const backendRes = await api.createLoan(tokenId, loanAmt, term);
+      const backendRes = await api.createLoan(tokenId, loanAmt, term, tx as string);
       setLoanResult({ ...backendRes, txHash: tx });
       setStep("done");
     } catch (e: any) {
@@ -154,6 +132,30 @@ export default function BorrowPage() {
     );
   }
 
+  if (signing) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-14">
+        <div className="glass rounded-3xl p-14 text-center">
+          <div className="relative w-16 h-16 mx-auto mb-5">
+            <div className="absolute inset-0 rounded-full border-[3px] border-dot-pink border-t-transparent animate-spin" />
+          </div>
+          <p className="text-soft font-light">Signing in to SocialFi...</p>
+          <p className="text-xs text-muted mt-2">Confirm the signature in your wallet</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authed) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-14">
+        <div className="glass rounded-3xl p-14 text-center">
+          <p className="text-soft font-light">Waiting for authentication...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (checking) {
     return (
       <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-14">
@@ -168,7 +170,7 @@ export default function BorrowPage() {
   }
 
   const stepLabels = ["Link YouTube", "Get Scored", "Choose Terms", "Confirm", "Receive"];
-  const activeSteps = step === "ineligible" ? 1 : { auth: -1, youtube: 0, scoring: 1, configure: 2, approving: 3, confirm: 3, done: 4 }[step] ?? 0;
+  const activeSteps = (step === "ineligible" || step === "has-loan") ? 1 : { youtube: 0, scoring: 1, configure: 2, approving: 3, confirm: 3, done: 4 }[step] ?? 0;
 
   return (
     <div className="max-w-3xl mx-auto px-4 md:px-6 py-8 md:py-14">
@@ -184,7 +186,7 @@ export default function BorrowPage() {
         </div>
       )}
 
-      {authed && step !== "auth" && step !== "ineligible" && (
+      {step !== "ineligible" && step !== "has-loan" && (
         <div className="flex mb-14">
           {stepLabels.map((l, i) => {
             const done = i < activeSteps || step === "done";
@@ -206,19 +208,6 @@ export default function BorrowPage() {
 
       <AnimatePresence mode="wait">
         {/* Auth */}
-        {step === "auth" && !authed && (
-          <motion.div key="auth" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            className="glass rounded-3xl p-14 text-center">
-            <div className="w-20 h-20 rounded-2xl bg-dot-pink/10 border border-dot-pink/30 flex items-center justify-center mx-auto mb-7 text-4xl animate-float">🔐</div>
-            <h3 className="text-2xl font-display font-semibold mb-3">Sign In to SocialFi</h3>
-            <p className="text-soft mb-8 max-w-md mx-auto font-light">Sign a message to authenticate. Free — no gas.</p>
-            <button onClick={handleAuth} className="bg-gradient-to-r from-dot-pink to-dot-purple text-white font-semibold px-8 py-4 rounded-2xl transition-all hover:-translate-y-0.5">
-              Sign Message to Authenticate
-            </button>
-            <p className="text-xs text-muted mt-4 font-mono">Connected: {address?.slice(0, 6)}...{address?.slice(-4)}</p>
-          </motion.div>
-        )}
-
         {/* YouTube */}
         {step === "youtube" && (
           <motion.div key="yt" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
@@ -323,6 +312,41 @@ export default function BorrowPage() {
                 </Link>
               </div>
             </div>
+          </motion.div>
+        )}
+
+        {/* ═══ HAS ACTIVE LOAN — blocks user from borrowing again ═══ */}
+        {step === "has-loan" && (
+          <motion.div key="has-loan" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+            className="glass rounded-3xl p-10 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-warning/10 border border-warning/30 flex items-center justify-center mx-auto mb-5 text-3xl">
+              ⚠️
+            </div>
+            <h3 className="text-xl font-display font-bold mb-3 text-warning">Active Loan Exists</h3>
+            <p className="text-soft mb-6 max-w-md mx-auto font-light">
+              You already have an active or pending loan. You must fully repay your current loan before taking a new one.
+            </p>
+            <div className="glass rounded-2xl p-5 max-w-sm mx-auto mb-6 text-left">
+              <h4 className="text-sm font-semibold mb-3">What you can do:</h4>
+              <div className="space-y-2.5">
+                <div className="flex gap-3 items-start">
+                  <span className="text-sm">💰</span>
+                  <span className="text-xs text-soft">Go to Dashboard and repay your current loan</span>
+                </div>
+                <div className="flex gap-3 items-start">
+                  <span className="text-sm">📊</span>
+                  <span className="text-xs text-soft">Track your repayment progress</span>
+                </div>
+                <div className="flex gap-3 items-start">
+                  <span className="text-sm">🔄</span>
+                  <span className="text-xs text-soft">Once fully repaid, come back to borrow again</span>
+                </div>
+              </div>
+            </div>
+            <Link href="/dashboard"
+              className="bg-gradient-to-r from-dot-pink to-dot-purple text-white px-8 py-3 rounded-xl text-sm font-semibold inline-block">
+              Go to Dashboard →
+            </Link>
           </motion.div>
         )}
 

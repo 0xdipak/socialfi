@@ -427,6 +427,9 @@ Loan saved to DB → Dashboard shows loan
 Monthly: Approve USDC → vault.repay() on-chain
 ```
 
+
+
+
 ---
 
 ## Contributing

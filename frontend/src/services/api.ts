@@ -41,12 +41,34 @@ export const api = {
     req<{ tokenId: number; txHash: string }>("/creator/mint-nft", {
       method: "POST", body: JSON.stringify({ channelId, channelName, subscribers }),
     }),
-  createLoan: (tokenId: number, principal: number, termMonths: number) =>
-    req<any>("/loans/create", { method: "POST", body: JSON.stringify({ tokenId, principal, termMonths }) }),
+  createLoan: (tokenId: number, principal: number, termMonths: number, txHash?: string) =>
+    req<any>("/loans/create", { method: "POST", body: JSON.stringify({ tokenId, principal, termMonths, txHash }) }),
   repayLoan: (loanId: string, amount: number, txHash?: string) =>
     req<any>(`/loans/${loanId}/repay`, { method: "POST", body: JSON.stringify({ amount, txHash }) }),
   getLoans:   () => req<{ loans: any[] }>("/loans"),
   getPools:   () => req<{ pools: any[] }>("/pools"),
+  poolDeposit: (poolId: number, amount: number, txHash?: string) =>
+    req<any>("/pools/deposit", { method: "POST", body: JSON.stringify({ poolId, amount, txHash }) }),
+  poolWithdraw: (poolId: number, amount: number, txHash?: string) =>
+    req<any>("/pools/withdraw", { method: "POST", body: JSON.stringify({ poolId, amount, txHash }) }),
+  poolPositions: () => req<any>("/pools/positions"),
   stats:      () => req<any>("/stats"),
   creators:   (page = 1) => req<{ creators: any[]; total: number }>(`/explore/creators?page=${page}`),
+  demoSeed:   (channelName?: string) => req<any>("/demo/seed", { method: "POST", body: JSON.stringify({ channelName }) }),
+
+  // Admin
+  adminCheck:    () => req<{ isAdmin: boolean; wallet: string }>("/admin/check"),
+  adminOverview: () => req<any>("/admin/overview"),
+  adminBorrowers:() => req<any>("/admin/borrowers"),
+  adminLenders:  () => req<any>("/admin/lenders"),
+  adminAdmins:   () => req<any>("/admin/admins"),
+  adminAddAdmin: (walletAddress: string) =>
+    req<any>("/admin/add-admin", { method: "POST", body: JSON.stringify({ walletAddress }) }),
+  adminRemoveAdmin: (walletAddress: string) =>
+    req<any>("/admin/remove-admin", { method: "POST", body: JSON.stringify({ walletAddress }) }),
+  adminBalances: () => req<any>("/admin/balances"),
+  adminFundVault: (amount: number) =>
+    req<any>("/admin/fund-vault", { method: "POST", body: JSON.stringify({ amount }) }),
+  adminMintUSDC: (address: string, amount: number) =>
+    req<any>("/admin/mint-usdc", { method: "POST", body: JSON.stringify({ address, amount }) }),
 };
