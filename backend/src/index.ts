@@ -12,7 +12,21 @@ const app = express();
 // ─── Middleware ────────────────────────────────
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(cors({
-  origin: [config.frontendUrl, "http://localhost:3000", "http://127.0.0.1:3000"],
+  origin: function(origin, callback) {
+    const allowed = [
+      config.frontendUrl,
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "https://socialfi-self.vercel.app",
+    ];
+    // Allow requests with no origin (mobile apps, curl, etc)
+    if (!origin) return callback(null, true);
+    // Allow any vercel preview deployments
+    if (origin.endsWith(".vercel.app") || allowed.includes(origin)) {
+      return callback(null, true);
+    }
+    callback(null, false);
+  },
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
