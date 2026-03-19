@@ -28,10 +28,37 @@ function BorrowContent() {
   const [loanResult, setLoanResult] = useState<any>(null);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   const maxLoan = scoreData?.maxLoan || 0;
   const apr = scoreData?.rate ? scoreData.rate / 100 : 0;
   const monthly = term > 0 ? Math.round((loanAmt * (1 + (apr / 100) * (term / 12))) / term) : 0;
+
+  const handleDemoMode = async () => {
+    setDemoLoading(true);
+    setError("");
+    try {
+      const res = await api.demoSeed("DemoCreator");
+      const creator = res.creator;
+      if (!creator?.nftTokenId) {
+        setError("Demo setup failed — NFT mint unsuccessful. Check backend chain connection.");
+        setDemoLoading(false);
+        return;
+      }
+      // Set score data from demo creator
+      setScoreData({
+        revenueStability: 25, revenueGrowth: 16, channelStrength: 17,
+        nicheCPM: 13, dataLongevity: 14, totalScore: 85,
+        tier: "standard", maxLoan: creator.maxLoan || 50000,
+        rate: 1050, nftTokenId: creator.nftTokenId,
+      });
+      setStep("configure");
+    } catch (e: any) {
+      setError(e.message || "Demo setup failed");
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   // Process score result — route to ineligible or configure
   const processScore = (score: any) => {
@@ -218,6 +245,21 @@ function BorrowContent() {
             <button onClick={handleYouTube} className="bg-red-600 hover:bg-red-500 text-white font-semibold px-8 py-4 rounded-2xl transition-all hover:-translate-y-0.5">
               Connect with YouTube
             </button>
+
+            {/* Demo Mode */}
+            <div className="mt-10 pt-8 border-t border-border/30">
+              <p className="text-[11px] text-muted font-mono tracking-wide uppercase mb-4">Don't have a monetized channel?</p>
+              <button onClick={handleDemoMode} disabled={demoLoading}
+                className="bg-gradient-to-r from-dot-pink/20 to-dot-purple/20 border border-dot-pink/30 text-dot-pink font-semibold px-8 py-3.5 rounded-2xl transition-all hover:border-dot-pink/60 hover:-translate-y-0.5 disabled:opacity-50">
+                {demoLoading ? (
+                  <span className="flex items-center gap-2">
+                    <span className="w-4 h-4 border-2 border-dot-pink border-t-transparent rounded-full animate-spin" />
+                    Setting up demo...
+                  </span>
+                ) : "🚀 Try Demo Mode"}
+              </button>
+              <p className="text-[10px] text-muted mt-3 max-w-sm mx-auto">Creates a test creator profile with 450K subscribers, score 85, and mints 100K test USDC to your wallet.</p>
+            </div>
           </motion.div>
         )}
 
