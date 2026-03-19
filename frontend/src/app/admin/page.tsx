@@ -6,10 +6,12 @@ import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { motion, AnimatePresence } from "framer-motion";
 import { api } from "../../services/api";
 
-function formatUsd(n: number): string {
-  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
-  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
-  return `$${n.toLocaleString()}`;
+function formatUsd(n: any): string {
+  if (n === undefined || n === null || isNaN(n)) return "$0";
+  const num = Number(n);
+  if (num >= 1e6) return `$${(num / 1e6).toFixed(2)}M`;
+  if (num >= 1e3) return `$${(num / 1e3).toFixed(1)}K`;
+  return `$${num.toLocaleString()}`;
 }
 
 type Tab = "overview" | "borrowers" | "lenders" | "admins";
@@ -32,9 +34,6 @@ export default function AdminPage() {
   const [newAdminAddr, setNewAdminAddr] = useState("");
   const [adminMsg, setAdminMsg] = useState("");
   const [error, setError] = useState("");
-  const [fundAmount, setFundAmount] = useState("");
-  const [funding, setFunding] = useState(false);
-  const [fundMsg, setFundMsg] = useState("");
   const [mintAddr, setMintAddr] = useState("");
   const [mintAmount, setMintAmount] = useState("");
   const [minting, setMinting] = useState(false);
@@ -273,69 +272,34 @@ export default function AdminPage() {
             )}
           </div>
 
-          {/* ═══ Vault Management ═══ */}
+          {/* ═══ Protocol Management ═══ */}
           <div className="glass rounded-2xl p-6">
-            <h3 className="font-display font-semibold text-lg mb-5">Vault Management</h3>
+            <h3 className="font-display font-semibold text-lg mb-5">Protocol Management</h3>
 
             {/* On-chain balances */}
-            <div className="grid grid-cols-3 gap-4 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               <div className="bg-bg-el/40 rounded-xl p-4">
-                <div className="flex items-center gap-2 mb-2"><span className="text-sm">🏦</span><span className="text-[10px] text-muted font-mono tracking-widest uppercase">Vault Balance</span></div>
-                <div className={`text-2xl font-display font-bold ${(balances?.vaultBalance || 0) < 1000 ? "text-danger" : "text-success"}`}>
-                  {formatUsd(balances?.vaultBalance)}
-                </div>
-                {(balances?.vaultBalance || 0) < 1000 && <p className="text-[10px] text-danger mt-1">⚠️ Low — loans may fail</p>}
-              </div>
-              <div className="bg-bg-el/40 rounded-xl p-4">
-                <div className="flex items-center gap-2 mb-2"><span className="text-sm">🏊</span><span className="text-[10px] text-muted font-mono tracking-widest uppercase">Pool Balance</span></div>
+                <div className="flex items-center gap-2 mb-2"><span className="text-sm">🏦</span><span className="text-[10px] text-muted font-mono tracking-widest uppercase">Pool Balance (On-Chain)</span></div>
                 <div className="text-2xl font-display font-bold text-dot-cyan">{formatUsd(balances?.poolBalance)}</div>
               </div>
               <div className="bg-bg-el/40 rounded-xl p-4">
-                <div className="flex items-center gap-2 mb-2"><span className="text-sm">👑</span><span className="text-[10px] text-muted font-mono tracking-widest uppercase">Deployer Balance</span></div>
+                <div className="flex items-center gap-2 mb-2"><span className="text-sm">💰</span><span className="text-[10px] text-muted font-mono tracking-widest uppercase">Available for Loans</span></div>
+                <div className="text-2xl font-display font-bold text-success">{formatUsd((balances?.poolBalance || 0) - (overview?.totalBorrowed || 0))}</div>
+              </div>
+              <div className="bg-bg-el/40 rounded-xl p-4">
+                <div className="flex items-center gap-2 mb-2"><span className="text-sm">📋</span><span className="text-[10px] text-muted font-mono tracking-widest uppercase">Currently Borrowed</span></div>
+                <div className="text-2xl font-display font-bold text-warning">{formatUsd(overview?.totalPrincipal)}</div>
+              </div>
+              <div className="bg-bg-el/40 rounded-xl p-4">
+                <div className="flex items-center gap-2 mb-2"><span className="text-sm">👑</span><span className="text-[10px] text-muted font-mono tracking-widest uppercase">Admin USDC</span></div>
                 <div className="text-2xl font-display font-bold text-white">{formatUsd(balances?.deployerBalance)}</div>
               </div>
             </div>
 
-            {/* Fund Vault */}
-            <div className="bg-bg-el/30 rounded-xl p-5 mb-4">
-              <h4 className="text-sm font-semibold mb-3">Fund Vault (Mint USDC to Vault)</h4>
-              <p className="text-xs text-muted mb-3">The vault needs USDC to disburse loans to borrowers.</p>
-              <div className="flex gap-3">
-                <input type="number" value={fundAmount} onChange={(e) => setFundAmount(e.target.value)}
-                  placeholder="Amount in USD"
-                  className="flex-1 bg-bg-el border border-border text-white px-4 py-3 rounded-xl text-sm font-mono outline-none focus:border-dot-pink/50" />
-                <button onClick={async () => {
-                  const amt = parseFloat(fundAmount);
-                  if (!amt || amt <= 0) { setFundMsg("Enter a valid amount"); return; }
-                  setFunding(true); setFundMsg("");
-                  try {
-                    const res = await api.adminFundVault(amt);
-                    setFundMsg(`✅ Funded $${amt.toLocaleString()} — Vault balance: $${res.newVaultBalance?.toLocaleString()}`);
-                    setFundAmount("");
-                    api.adminBalances().then(setBalances).catch(() => {});
-                  } catch (e: any) { setFundMsg(`❌ ${e.message}`); }
-                  finally { setFunding(false); }
-                }} disabled={funding}
-                  className="bg-gradient-to-r from-success to-emerald-400 text-white font-semibold px-6 py-3 rounded-xl text-sm disabled:opacity-50">
-                  {funding ? "Funding..." : "Fund Vault"}
-                </button>
-              </div>
-              <div className="flex gap-2 mt-2">
-  {[
-    { label: "25%", pct: 0.25 },
-    { label: "50%", pct: 0.5 },
-    { label: "Max", pct: 1 },
-  ].map((opt) => (
-    <button key={opt.label} onClick={() => setFundAmount(String(Math.floor((balances?.deployerBalance || 0) * opt.pct)))}
-      className="text-[10px] text-dot-pink font-mono hover:underline">{opt.label}</button>
-  ))}
-</div>
-              {fundMsg && <p className="text-sm mt-3">{fundMsg}</p>}
-            </div>
-
             {/* Mint Test USDC */}
             <div className="bg-bg-el/30 rounded-xl p-5">
-              <h4 className="text-sm font-semibold mb-3">Mint Test USDC (TestNet Only)</h4>
+              <h4 className="text-sm font-semibold mb-2">Mint Test USDC (TestNet Only)</h4>
+              <p className="text-xs text-muted mb-3">Mint MockUSDC to any wallet for testing deposits and repayments.</p>
               <div className="flex gap-3">
                 <input type="text" value={mintAddr} onChange={(e) => setMintAddr(e.target.value)}
                   placeholder="0x... wallet address"
@@ -347,9 +311,10 @@ export default function AdminPage() {
                   if (!mintAddr || !mintAmount) { setMintMsg("Fill both fields"); return; }
                   setMinting(true); setMintMsg("");
                   try {
-                    const res = await api.adminMintUSDC(mintAddr, parseFloat(mintAmount));
+                    await api.adminMintUSDC(mintAddr, parseFloat(mintAmount));
                     setMintMsg(`✅ Minted $${parseFloat(mintAmount).toLocaleString()} to ${mintAddr.slice(0, 8)}...`);
                     setMintAddr(""); setMintAmount("");
+                    api.adminBalances().then(setBalances).catch(() => {});
                   } catch (e: any) { setMintMsg(`❌ ${e.message}`); }
                   finally { setMinting(false); }
                 }} disabled={minting}

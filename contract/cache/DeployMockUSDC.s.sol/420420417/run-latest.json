@@ -1,10 +1,10 @@
 {
   "transactions": [
     {
-      "rpc": "https://eth-rpc-testnet.polkadot.io"
+      "rpc": "https://services.polkadothub-rpc.com/testnet"
     },
     {
-      "rpc": "https://eth-rpc-testnet.polkadot.io"
+      "rpc": "https://services.polkadothub-rpc.com/testnet"
     }
   ]
 }

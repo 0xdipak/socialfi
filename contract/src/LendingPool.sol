@@ -52,6 +52,12 @@ contract LendingPool {
 
     function setVault(address v) external onlyOwner { vault = v; }
 
+    /// @notice Give vault unlimited USDC approval so it can pull funds for loans
+    function approveVault() external onlyOwner {
+        require(vault != address(0), "no vault");
+        usdc.approve(vault, type(uint256).max);
+    }
+
     function deposit(uint256 poolId, uint256 amount) external validPool(poolId) {
         require(amount > 0, "0 amt");
         Position storage pos = positions[poolId][msg.sender];

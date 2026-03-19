@@ -41,7 +41,7 @@ contract Deploy is Script {
         console.log("CreatorScoreOracle :", address(oracle));
 
         // 3. Vault
-        address usdc = 0x9EB7032C9BF0725ef32D99E2A0D4591c6a34c8d4; // MockUSDC on Polkadot Hub TestNet
+        address usdc = 0x139a793b17c32bE44B214d20b3778A7832A676E9; // MockUSDC on Polkadot Hub TestNet
         SocialStakeVault vault = new SocialStakeVault(
             usdc,
             address(nft),
@@ -63,6 +63,7 @@ contract Deploy is Script {
         oracle.setVault(address(vault));
         vault.setLendingPool(address(pool));
         pool.setVault(address(vault));
+        pool.approveVault(); // Give vault unlimited USDC approval
 
         vm.stopBroadcast();
 

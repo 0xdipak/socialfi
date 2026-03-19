@@ -29,6 +29,7 @@ function BorrowContent() {
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
+  const [availableForLoans, setAvailableForLoans] = useState<number | null>(null);
 
   const maxLoan = scoreData?.maxLoan || 0;
   const apr = scoreData?.rate ? scoreData.rate / 100 : 0;
@@ -52,6 +53,8 @@ function BorrowContent() {
         tier: "standard", maxLoan: creator.maxLoan || 50000,
         rate: 1050, nftTokenId: creator.nftTokenId,
       });
+      // Fetch available liquidity
+      api.stats().then((s: any) => setAvailableForLoans(s.availableForLoans ?? null)).catch(() => {});
       setStep("configure");
     } catch (e: any) {
       setError(e.message || "Demo setup failed");
@@ -66,8 +69,8 @@ function BorrowContent() {
     if (!score || score.totalScore < 60 || score.tier === "ineligible" || score.maxLoan <= 0) {
       setStep("ineligible");
     } else {
-      // Clamp loan amount to max
       setLoanAmt(Math.min(5000, score.maxLoan));
+      api.stats().then((s: any) => setAvailableForLoans(s.availableForLoans ?? null)).catch(() => {});
       setStep("configure");
     }
   };
@@ -427,6 +430,24 @@ function BorrowContent() {
                 </div>
               </div>
             </div>
+
+            {/* Available Liquidity */}
+            {availableForLoans !== null && (
+              <div className="glass rounded-2xl p-5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-success/10 border border-success/20 flex items-center justify-center text-lg">💰</div>
+                  <div>
+                    <div className="text-[10px] text-muted font-mono tracking-widest uppercase">AVAILABLE POOL LIQUIDITY</div>
+                    <div className="text-lg font-display font-bold text-success">
+                      ${availableForLoans >= 1e6 ? `${(availableForLoans / 1e6).toFixed(2)}M` : availableForLoans >= 1e3 ? `${(availableForLoans / 1e3).toFixed(1)}K` : availableForLoans.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+                {availableForLoans < 1000 && (
+                  <span className="text-[9px] font-mono text-warning bg-warning/10 border border-warning/20 px-3 py-1.5 rounded-lg">Low liquidity</span>
+                )}
+              </div>
+            )}
 
             <div className="glass rounded-3xl p-7">
               <h3 className="font-display font-semibold mb-7 text-lg">Configure Your Loan</h3>

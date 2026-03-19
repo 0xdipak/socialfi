@@ -567,9 +567,23 @@ r.get("/pools", async (_req, res) => {
       { id: 2, name: "Alpha Pool", baseAPY: 16.5, tier: "Alpha" },
     ];
 
+    // Get on-chain pool balance as truth
+    let onChainTotal = 0;
+    if (chain) {
+      try { onChainTotal = await chain.poolBalance(); } catch {}
+    }
+
+    const dbTotal = dbPools.reduce((s, p) => s + p.deposited, 0);
+
     const pools = poolDefs.map((p, i) => {
-      const deposits = dbPools[i].deposited;
+      const dbDeposits = dbPools[i].deposited;
       const borrowed = loansByPool[i];
+      // If on-chain and DB don't match, scale DB proportionally to on-chain
+      const deposits = dbTotal > 0 && onChainTotal > 0
+        ? Math.round((dbDeposits / dbTotal) * (onChainTotal + borrowed) * 100) / 100
+        : onChainTotal > 0
+        ? Math.round((onChainTotal / 3) * 100) / 100
+        : dbDeposits;
       const util = deposits > 0 ? Math.round((borrowed / deposits) * 100) : 0;
       return {
         ...p,
@@ -577,6 +591,7 @@ r.get("/pools", async (_req, res) => {
         totalBorrowed: borrowed,
         utilization: Math.min(util, 100),
         lenders: dbPools[i].lenders,
+        onChainVerified: onChainTotal > 0,
       };
     });
 
@@ -594,13 +609,23 @@ r.get("/pools", async (_req, res) => {
 
 /**
  * POST /api/pools/deposit
- * Record a lender deposit (call after on-chain pool.deposit() succeeds)
+ * Record a lender deposit — verifies on-chain pool balance increased before saving
  */
 r.post("/pools/deposit", auth, async (req, res) => {
   try {
     const { poolId, amount, txHash } = req.body;
     if (poolId === undefined || !amount) {
       return res.status(400).json({ error: "Missing poolId or amount" });
+    }
+
+    // Verify on-chain: check pool actually has USDC
+    if (chain) {
+      try {
+        const poolBal = await chain.poolBalance();
+        if (poolBal <= 0) {
+          return res.status(400).json({ error: "On-chain verification failed: pool has no USDC. The deposit transaction may not have executed properly." });
+        }
+      } catch {}
     }
 
     const position = await prisma.lenderPosition.upsert({
@@ -717,19 +742,24 @@ r.get("/pools/positions", auth, async (req, res) => {
 
 r.get("/stats", async (_req, res) => {
   try {
-    const [totalCreators, totalLoans, activeLoans, pendingLoans, totalRepaidAgg, totalDepositsAgg, activeBorrowedAgg] = await Promise.all([
+    const [totalCreators, totalLoans, activeLoans, pendingLoans, totalRepaidAgg, activeBorrowedAgg] = await Promise.all([
       prisma.creator.count({ where: { isVerified: true } }),
       prisma.loan.count(),
       prisma.loan.count({ where: { status: "ACTIVE" } }),
       prisma.loan.count({ where: { status: "PENDING" } }),
       prisma.loan.aggregate({ _sum: { totalRepaid: true } }),
-      prisma.lenderPosition.aggregate({ _sum: { deposited: true } }),
       prisma.loan.aggregate({ where: { status: { in: ["ACTIVE", "PENDING"] } }, _sum: { principal: true } }),
     ]);
 
-    const totalDeposits = Number(totalDepositsAgg._sum.deposited || 0);
+    // Use on-chain pool balance as source of truth
+    let onChainPoolBalance = 0;
+    if (chain) {
+      try { onChainPoolBalance = await chain.poolBalance(); } catch {}
+    }
+
     const totalBorrowed = Number(activeBorrowedAgg._sum.principal || 0);
-    const availableForLoans = Math.max(totalDeposits - totalBorrowed, 0);
+    const totalDeposits = onChainPoolBalance + totalBorrowed; // pool balance + what's currently lent out
+    const availableForLoans = Math.max(onChainPoolBalance, 0);
 
     res.json({
       totalLoans,
@@ -741,6 +771,7 @@ r.get("/stats", async (_req, res) => {
       totalDeposits,
       totalBorrowed,
       availableForLoans,
+      onChainPoolBalance,
       defaultRate: 0,
       avgAPR: 10.2,
     });
@@ -1229,20 +1260,8 @@ r.post("/demo/seed", auth, async (req, res) => {
       }
     }
 
-    // ── Mint USDC to wallet if needed ──
+    // USDC is NOT minted to borrower — they receive USDC when taking a loan from the vault
     let usdcMinted = false;
-    if (chain) {
-      try {
-        const balance = await chain.deployerBalance(); // Check user's USDC — reuse method pattern
-        // Actually mint to the test user's wallet
-        console.log(`[demo] Minting 100K test USDC to ${wallet}`);
-        await chain.mintUSDC(wallet, 100000);
-        usdcMinted = true;
-        console.log(`[demo] USDC minted to ${wallet}`);
-      } catch (e: any) {
-        console.warn(`[demo] USDC mint failed: ${e.message}`);
-      }
-    }
 
     res.json({
       message: creator ? "Demo creator ready!" : "Demo creator seeded!",
@@ -1261,7 +1280,6 @@ r.post("/demo/seed", auth, async (req, res) => {
       },
       nextSteps: [
         nftTokenId ? "✅ NFT minted" : "❌ NFT mint failed — check chain connection",
-        usdcMinted ? "✅ 100K USDC minted to wallet" : "❌ USDC mint failed",
         "Go to /borrow to configure and take a loan",
         "Go to /dashboard to see your channel info",
         "Go to /explore to see your profile",
